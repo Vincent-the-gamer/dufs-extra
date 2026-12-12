@@ -48,13 +48,28 @@ export function categoryOf(ext: string): Category {
   return EXT_CATEGORY[ext] ?? 'other'
 }
 
+// 无后缀文件（hosts、Brewfile、Makefile…）和点文件（.gitignore、.env…）默认按文本处理。
+// 少数已知的无后缀系统文件是二进制，排除在外；其余二进制文件由预览层做内容嗅探兜底。
+const BINARY_NAMES = new Set(['ds_store', 'localized'])
+
+export function categoryOfName(name: string, ext: string): Category {
+  const known = EXT_CATEGORY[ext]
+  if (known) return known
+  const lower = name.toLowerCase()
+  // lastIndexOf('.') <= 0：没有后缀，或只有开头的点（如 .gitignore）
+  const noSuffix = lower.lastIndexOf('.') <= 0
+  if (lower.startsWith('._')) return 'other' // macOS AppleDouble 元数据
+  if ((noSuffix || lower.startsWith('.')) && !BINARY_NAMES.has(ext)) return 'text'
+  return 'other'
+}
+
 export function getEntryInfo(item: PathItem, prefix: string, dirPath: string): FileEntry {
   const isDir = item.path_type === 'Dir' || item.path_type === 'SymlinkDir'
   const isSymlink = item.path_type === 'SymlinkDir' || item.path_type === 'SymlinkFile'
   const path = joinPath(dirPath, item.name)
   const url = buildUrl(prefix, path)
   const ext = isDir ? '' : (item.name.split('.').pop() ?? '').toLowerCase()
-  const category: Category = isDir ? 'dir' : categoryOf(ext)
+  const category: Category = isDir ? 'dir' : categoryOfName(item.name, ext)
   return { item, name: item.name, path, url, isDir, isSymlink, ext, category, size: item.size, mtime: item.mtime }
 }
 
